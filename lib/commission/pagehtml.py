@@ -21,6 +21,16 @@ PASSES = {"lxc-interactive": "the LXC template, answered on the console",
           "vm-iso": "the ISO in a virtual machine"}
 
 
+# Webmin and the other administration services answer only on the access
+# network of the administrators (decision 0098, keel-core 0.1.5)
+ADMIN_ACCESS = ("<h3>Admin access</h3><p>Webmin and the other administration services answer only on"
+                " the Keel access network, a WireGuard network of the administrators (decision 0098)."
+                " To add your computer to this network, log in on the console of the machine,"
+                " open confconsole and select Instance, then Admin access. Then open Webmin at the access"
+                " address of the machine. Webmin does not answer on the public addresses of the machine,"
+                " and you do not need an SSH tunnel.</p>")
+
+
 class Refused(Exception):
     """A page that must not be written, and why"""
 
@@ -143,6 +153,7 @@ def first_boot(passes, found):
     parts = ["<h2>The first boot</h2><p>The questions of the first boot, of all the modes and roles. A node asks"
              " only those of its mode and role (the guides below show each one):</p><ul>%s</ul>" % items]
     parts.append("<p>No password is copied between nodes: only the invite lines (decision 0076).</p>")
+    parts.append(ADMIN_ACCESS)
     if found.get("processes"):
         rows = "".join("<tr><td>%s</td><td>%s</td><td>%s</td></tr>" % (
             esc(proc["name"]), esc(", ".join("%s/%s" % (one["port"], one.get("protocol", "tcp"))
@@ -187,8 +198,26 @@ def results(passes):
             esc(name), esc(where), esc(one["meta"].get("date", "")), count, count))
     return ('<h2 id="commissioning">Commissioning</h2><p>%s</p><p>Every pass below passed every check'
             " (decision 0075). A page never shows an image that did not pass.</p><table><thead><tr><th>Pass</th>"
-            "<th>Nodes</th><th>Date</th><th>Checks passed</th></tr></thead><tbody>%s</tbody></table>"
-            % (esc(summary(passes)), "".join(rows)))
+            "<th>Nodes</th><th>Date</th><th>Checks passed</th></tr></thead><tbody>%s</tbody></table>%s"
+            % (esc(summary(passes)), "".join(rows), notes(passes)))
+
+
+def notes(passes):
+    """The note rows of the records: what the commissioning recorded and did
+    not check, as the VM's CPU type. A note is not a check."""
+    items = []
+    for one in passes:
+        simple = one["mode"] == "simple"
+        name = "%s (%s)" % (PASSES.get(one["name"], one["name"]), one["site"]) if simple else TITLES[one["mode"]]
+        found = [(name, note) for note in one.get("notes", [])]
+        for node in one["nodes"]:
+            where = name if simple else "%s, %s" % (name, node["name"])
+            found.extend((where, note) for note in node.get("notes", []))
+        items.extend("<li>%s, %s: %s</li>" % (esc(where), esc(check), esc(text)) for where, (_, check, text) in found)
+    if not items:
+        return ""
+    return ("<h3>Notes</h3><p>What the commissioning recorded and did not check. A note is not a check,"
+            " and the counts above do not include it.</p><ul>%s</ul>" % "".join(items))
 
 
 def summary(passes):

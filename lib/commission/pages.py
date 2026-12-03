@@ -90,26 +90,32 @@ def read_meta(folder):
 
 
 def checks(folder):
-    """The checks of FOLDER/record.tsv, refused when one did not pass"""
+    """The checks and the notes of FOLDER/record.tsv, refused when a check
+    did not pass or when there is no check. A note row ("note vm.cpu ...",
+    "note cross.ID ...") is what keel-commission records and does not
+    check: it is not a check, so it does not stop the page and is not
+    counted. Any other status than pass or note is a check that did not
+    pass."""
     path = os.path.join(folder, "record.tsv")
     if not os.path.isfile(path):
         raise Refused("%s: no record.tsv" % folder)
-    records = read_tsv(path, 3)
-    failed = [check for status, check, _ in records if status != "pass"]
+    rows = read_tsv(path, 3)
+    failed = [check for status, check, _ in rows if status not in ("pass", "note")]
     if failed:
         raise Refused("%s: %d check(s) did not pass, the first %s" % (folder, len(failed), failed[0]))
+    records = [row for row in rows if row[0] == "pass"]
     if not records:
         raise Refused("%s: record.tsv has no check" % folder)
-    return records
+    return records, [row for row in rows if row[0] == "note"]
 
 
 def machine(folder, name):
     """One machine of a pass: its meta, checks and screens"""
-    records = checks(folder)
+    records, notes = checks(folder)
     screens = os.path.join(folder, "screens.tsv")
     rows = read_tsv(screens, 4) if os.path.isfile(screens) else []
     return {"name": name, "folder": folder, "meta": read_meta(folder),
-            "records": records, "rows": rows}
+            "records": records, "notes": notes, "rows": rows}
 
 
 def passed(folder):
@@ -164,8 +170,9 @@ def cloud_pass(mode, folder):
     if not nodes:
         raise Refused("%s: a pass of %s with no node" % (folder, mode))
     nodes.sort(key=lambda node: int(node["meta"].get("vmid", 0) or 0))
+    cross, notes = checks(folder)
     return {"mode": mode, "name": mode, "site": meta.get("site", ""), "folder": folder, "meta": meta,
-            "nodes": nodes, "cross": checks(folder)}
+            "nodes": nodes, "cross": cross, "notes": notes}
 
 
 def release(repo):
