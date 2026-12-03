@@ -389,3 +389,54 @@ build() {
     grep -q '<li><code>https://127.0.0.1/</code></li>' "$OUT/index.html"
     run ! grep -q 'id="cloud_simple"' "$OUT/index.html"
 }
+
+# keel-commission writes a note row for what it records and does not check,
+# as "note vm.cpu the VM has the CPU type kvm64" (vm.sh) and "note cross.ID"
+# (nodes.sh). A note is not a check: it neither stops the page nor counts.
+@test "a note row of a record does not stop the page, is not counted, and shows as a note" {
+    printf 'note\tvm.cpu\tthe VM has the CPU type kvm64, the default of qm create\n' \
+        | cat - "$RUN/simple/br1/vm-iso/record.tsv" > "$TMP/r" && mv "$TMP/r" "$RUN/simple/br1/vm-iso/record.tsv"
+    printf 'note\tcross.etcd\t3 of 3 nodes\n' >> "$RUN/cs/cloud_simple/record.tsv"
+    run build
+    [ "$status" -eq 0 ]
+    grep -q '<td>the ISO in a virtual machine</td><td>br1</td><td>2026-11-06T00:00:00Z</td><td>3 of 3</td>' "$OUT/index.html"
+    grep -q '<h3>Notes</h3>' "$OUT/index.html"
+    grep -q '<li>the ISO in a virtual machine (br1), vm.cpu: the VM has the CPU type kvm64, the default of qm create</li>' \
+        "$OUT/index.html"
+    grep -q '<li>Cloud simple: two nodes, failover by hand, cross.etcd: 3 of 3 nodes</li>' "$OUT/index.html"
+}
+
+@test "a note row does not hide a check that did not pass" {
+    printf 'note\tvm.cpu\tkvm64\nfail\tservice.nginx\tinactive\n' >> "$RUN/simple/br1/vm-iso/record.tsv"
+    run build
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"1 check(s) did not pass, the first service.nginx"* ]]
+    [ ! -e "$OUT" ]
+}
+
+@test "a record of notes only has no check, and stops the page" {
+    printf 'note\tvm.cpu\tkvm64\n' > "$RUN/simple/br1/vm-iso/record.tsv"
+    run build
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"vm-iso: record.tsv has no check"* ]]
+}
+
+@test "a status that is not pass or note still stops the page" {
+    printf 'skip\tvm.cpu\tkvm64\n' >> "$RUN/simple/br1/vm-iso/record.tsv"
+    run build
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"1 check(s) did not pass, the first vm.cpu"* ]]
+}
+
+# Webmin answers only on the access network of the administrators (decision
+# 0098): the page says how to get there, and gives no outside address of
+# Webmin and no SSH tunnel
+@test "the page says that admin access is the Admin access screen over the Keel WireGuard network" {
+    run build
+    [ "$status" -eq 0 ]
+    grep -q '<h3>Admin access</h3>' "$OUT/index.html"
+    grep -q 'the Keel access network, a WireGuard network of the administrators (decision 0098)' "$OUT/index.html"
+    grep -q 'open confconsole and select Instance, then Admin access' "$OUT/index.html"
+    run ! grep -q ':12321' "$OUT/index.html"
+    run ! grep -qi 'ssh -L\|ssh -D' "$OUT/index.html"
+}
