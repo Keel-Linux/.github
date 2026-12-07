@@ -1,0 +1,23 @@
+#!/bin/bash
+# keel-upgrade-checks: the file of upgrade checks of an application
+# (handbook decisions 0090 item 2 and 0102 section 6). The format is in
+# lib/commission/upgrade.py, beside the commissioning contract of 0075.
+#
+#   keel-upgrade-checks --check FILE    say if FILE is valid
+#   keel-upgrade-checks --script FILE   print the bash script that runs the
+#                                       checks inside one node
+#   keel-upgrade-checks --help          print this text and the format
+#
+# Exit 0 on success, 2 when FILE is not valid or the usage is wrong.
+set -u
+lib="$(cd "$(dirname "$0")/../lib/commission" && pwd)"
+case "${1:-}:${2:-}" in
+    --help:*)
+        sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
+        python3 -I "$lib/upgrade.py" 2>&1 | sed -n '/^The format/,$p'
+        exit 0 ;;
+    --check:?*) exec python3 -I "$lib/upgrade.py" check "$2" ;;
+    --script:?*) exec python3 -I "$lib/upgrade.py" script "$2" ;;
+esac
+echo "usage: keel-upgrade-checks --check FILE | --script FILE | --help" >&2
+exit 2
