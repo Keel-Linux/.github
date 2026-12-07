@@ -8,6 +8,11 @@
 # only checks that the contract is there and valid, so no appliance can
 # leave it out. It runs no machine.
 #
+# The same job checks the file of upgrade checks, tests/upgrade-checks.yaml
+# (decisions 0090 item 2, 0095 and 0102), when the repository has it. An
+# application with no such file is not at the product level of 0095: the
+# job says so, and the release of a stable image needs the file.
+#
 # A caller job named "commission" produces the status check
 # "commission / contract".
 name: commission-contract
@@ -20,6 +25,11 @@ on:
         required: false
         type: string
         default: tests/commission.yaml
+      upgrade_checks:
+        description: path of the file of upgrade checks (decision 0090 item 2)
+        required: false
+        type: string
+        default: tests/upgrade-checks.yaml
       tooling_ref:
         description: ref of keel-linux/.github to take bin/keel-commission from
         required: false
@@ -57,6 +67,24 @@ jobs:
             echo "## Commissioning contract"
             echo '```'
             cat contract.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+      - name: The file of upgrade checks is valid, if it is there
+        env:
+          UPGRADE_CHECKS: ${{ inputs.upgrade_checks }}
+        run: |
+          set -o pipefail
+          status=0
+          if [ ! -f "$UPGRADE_CHECKS" ]; then
+            echo "no $UPGRADE_CHECKS: this application is not at the product level of decision 0095 (decision 0090 item 2)" | tee upgrade.txt
+          else
+            .keel-ci/bin/keel-upgrade-checks --check "$UPGRADE_CHECKS" 2>&1 | tee upgrade.txt || status=$?
+          fi
+          {
+            echo "## Upgrade checks"
+            echo '```'
+            cat upgrade.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
