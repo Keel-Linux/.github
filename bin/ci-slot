@@ -1,0 +1,74 @@
+#!/bin/bash
+# ci-slot GROUP SLOTS -- COMMAND...
+#
+# Runs COMMAND once one of the SLOTS slots of GROUP is free on this runner
+# host, and holds that slot until COMMAND ends (Keel-Linux/keel#352: the
+# netns jobs of two pull requests shared the CPUs of one VM, and a 3 s
+# budget was missed by a step that took 2.45 s there, 0.9 s on a quiet
+# runner). A slot is a lock file of a sticky, world-writable directory, so
+# the jobs of every runner user on the host see the same slots; flock
+# frees a slot when its holder ends, a cancelled job included. The wait is
+# said in the log. An empty GROUP takes no slot: the command runs at once.
+#
+# KEEL_CI_SLOTS_DIR      the directory of the lock files
+#                        (default /var/tmp/keel-ci-slots)
+# KEEL_CI_SLOT_POLL      seconds between two tries (default 5)
+# KEEL_CI_SLOT_SAY_EVERY seconds between two lines of the wait (default 60)
+set -euo pipefail
+
+usage() {
+    echo "usage: ci-slot GROUP SLOTS -- COMMAND..." >&2
+    exit 2
+}
+
+if [ $# -lt 4 ] || [ "$3" != "--" ]; then
+    usage
+fi
+group=$1 slots=$2
+shift 3
+
+if [ -z "$group" ]; then
+    exec "$@"
+fi
+if [[ ! $group =~ ^[A-Za-z0-9_-]+$ ]]; then
+    echo "ci-slot: the group may only hold letters, digits, '_' and '-'" >&2
+    exit 2
+fi
+if [[ ! $slots =~ ^[0-9]+$ ]] || [ "$slots" -lt 1 ]; then
+    echo "ci-slot: the count of slots must be a positive number" >&2
+    exit 2
+fi
+
+dir=${KEEL_CI_SLOTS_DIR:-/var/tmp/keel-ci-slots}
+poll=${KEEL_CI_SLOT_POLL:-5}
+say_every=${KEEL_CI_SLOT_SAY_EVERY:-60}
+mkdir -p "$dir"
+if [ -O "$dir" ]; then
+    chmod 1777 "$dir"
+fi
+
+started=$(date +%s)
+said=-1
+while :; do
+    for ((i = 0; i < slots; i++)); do
+        file="$dir/$group.$i"
+        if [ ! -e "$file" ]; then
+            (umask 022 && : > "$file") 2>/dev/null || true
+        fi
+        # read only: a lock file another runner user made is 0644
+        exec 9< "$file"
+        if flock -n 9; then
+            echo "keel-ci: $group slot $i of $slots taken after" \
+                "$(( $(date +%s) - started )) s"
+            exec "$@"
+        fi
+        exec 9<&-
+    done
+    waited=$(( $(date +%s) - started ))
+    if [ "$said" -lt 0 ] || [ $(( waited - said )) -ge "$say_every" ]; then
+        echo "keel-ci: waiting for a $group slot ($slots at once on this" \
+            "host), $waited s"
+        said=$waited
+    fi
+    sleep "$poll"
+done
