@@ -108,6 +108,20 @@ on:
         required: false
         type: number
         default: 60
+      slots-group:
+        description: >-
+          A group of jobs of which at most `slots` run their commands at
+          once on a runner host (bin/ci-slot, Keel-Linux/keel#352). The
+          wait for a slot is in the job's timeout: a caller that sets a
+          group adds the wait it expects to `timeout`. Empty: no slot.
+        required: false
+        type: string
+        default: ""
+      slots:
+        description: how many jobs of `slots-group` run at once on a host
+        required: false
+        type: number
+        default: 2
       tooling_ref:
         description: >-
           Ref of keel-linux/.github the job takes bin/lxc-trixie-inputs and
@@ -155,6 +169,8 @@ jobs:
       DOWNLOAD: ${{ inputs.download }}
       DOWNLOAD_DIR: ${{ inputs.download-dir }}
       ARTIFACT_DIR: ${{ inputs.artifact-dir }}
+      SLOTS_GROUP: ${{ inputs.slots-group }}
+      SLOTS: ${{ inputs.slots }}
       NAME: trixie
       TERM: dumb
     steps:
@@ -277,6 +293,9 @@ jobs:
             done ) &
           beat=$!
           trap 'kill "$beat" 2>/dev/null || true' EXIT
+          # at most SLOTS jobs of SLOTS_GROUP at once on this host; the
+          # slot is held until the commands end (Keel-Linux/keel#352)
+          .keel-ci/bin/ci-slot "$SLOTS_GROUP" "$SLOTS" -- \
           systemd-run --user --scope --quiet -- \
             lxc-attach -P "$SCRATCH/lxc" -n "$NAME" --clear-env -- \
             env HOME=/root PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
