@@ -5,10 +5,11 @@
 # host, and holds that slot until COMMAND ends (Keel-Linux/keel#352: the
 # netns jobs of two pull requests shared the CPUs of one VM, and a 3 s
 # budget was missed by a step that took 2.45 s there, 0.9 s on a quiet
-# runner). A slot is a lock file of a sticky, world-writable directory, so
-# the jobs of every runner user on the host see the same slots; flock
-# frees a slot when its holder ends, a cancelled job included. The wait is
-# said in the log. An empty GROUP takes no slot: the command runs at once.
+# runner). A slot is a lock file (0666) of a sticky, world-writable
+# directory, so the jobs of every runner user on the host see the same
+# slots; flock frees a slot when its holder ends, a cancelled job
+# included. The wait is said in the log. An empty GROUP takes no slot:
+# the command runs at once.
 #
 # KEEL_CI_SLOTS_DIR      the directory of the lock files
 #                        (default /var/tmp/keel-ci-slots)
@@ -52,11 +53,20 @@ said=-1
 while :; do
     for ((i = 0; i < slots; i++)); do
         file="$dir/$group.$i"
-        if [ ! -e "$file" ]; then
-            (umask 022 && : > "$file") 2>/dev/null || true
+        # opened with create, so a lock file that went away is made
+        # again (keel run 1498: netns.0 was gone between two tries); 0666,
+        # so the job of each runner user can open it so
+        # read only when it is another user's file of mode 0644 (the first
+        # ci-slot made them so)
+        if ! { exec 9<> "$file"; } 2> /dev/null &&
+            ! { exec 9< "$file"; } 2> /dev/null; then
+            echo "keel-ci: cannot open $file; the next try comes in" \
+                "$poll s: $(find "$dir" -maxdepth 1 -printf '%M %u %f; ' 2>&1)"
+            continue
         fi
-        # read only: a lock file another runner user made is 0644
-        exec 9< "$file"
+        if [ -O "$file" ]; then
+            chmod 0666 "$file" 2> /dev/null || true
+        fi
         if flock -n 9; then
             echo "keel-ci: $group slot $i of $slots taken after" \
                 "$(( $(date +%s) - started )) s"

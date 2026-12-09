@@ -76,3 +76,39 @@ setup() {
     [ "$status" -eq 2 ]
     [[ "$output" == *"usage"* ]]
 }
+
+@test "a lock file that went away is made again, and the slot is taken" {
+    # keel run 1498: netns.0 was gone between two tries, and the job
+    # failed on the open instead of waiting
+    mkdir -p "$KEEL_CI_SLOTS_DIR"
+    : > "$KEEL_CI_SLOTS_DIR/netns.0"
+    rm -f "$KEEL_CI_SLOTS_DIR/netns.0"
+    run "$SLOT" netns 1 -- echo ran
+
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"netns slot 0 of 1 taken"* ]]
+    [ "$(stat -c %a "$KEEL_CI_SLOTS_DIR/netns.0")" = "666" ]
+}
+
+@test "a lock file that cannot be opened is said, and the next try comes" {
+    # a link into a directory that is not there: no open can follow it
+    mkdir -p "$KEEL_CI_SLOTS_DIR"
+    ln -s "$KEEL_CI_SLOTS_DIR/none/x" "$KEEL_CI_SLOTS_DIR/netns.0"
+    ( sleep 0.5 && rm "$KEEL_CI_SLOTS_DIR/netns.0" ) &
+    KEEL_CI_SLOT_SAY_EVERY=0 run "$SLOT" netns 1 -- echo ran
+    wait
+
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"cannot open $KEEL_CI_SLOTS_DIR/netns.0"* ]]
+    [[ "$output" == *"ran"* ]]
+}
+
+@test "a lock file that is only readable is opened read only" {
+    mkdir -p "$KEEL_CI_SLOTS_DIR"
+    : > "$KEEL_CI_SLOTS_DIR/netns.0"
+    chmod 0444 "$KEEL_CI_SLOTS_DIR/netns.0"
+    run "$SLOT" netns 1 -- echo ran
+
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"netns slot 0 of 1 taken"* ]]
+}
