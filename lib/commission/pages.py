@@ -60,6 +60,9 @@ import yaml  # noqa: E402
 MODES = ("simple", "cloud_simple", "cloud_advanced")
 INVITE = re.compile(r"keel[0-9]+a?:[A-Za-z0-9_-]{4,}")
 RUN = re.compile(r"[A-Za-z0-9_-]{12,}")
+# a QEMU CPU type, as a VM pass records it: mixed case and digits, but a
+# fixed name and not a secret
+CPUTYPE = re.compile(r"x86-64-v[1-4](-AES)?")
 # a WireGuard public key, as keel mesh status prints it: public, but a
 # random run of letters and digits like a secret, so it is not shown
 WGKEY = re.compile(r"[A-Za-z0-9+/]{43}=")
@@ -272,6 +275,8 @@ def leaks(text, invites=()):
                 break
     for hit in RUN.finditer(text):
         run = hit.group(0)
+        if CPUTYPE.fullmatch(run):
+            continue
         if re.search(r"[A-Z]", run) and re.search(r"[a-z]", run) and re.search(r"[0-9]", run):
             found.append("a run like a token, %s..." % run[:4])
     return found
