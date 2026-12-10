@@ -74,3 +74,9 @@ apps:
     version: ntfy 2.11
     file: README.rst
     match: Debian 13, version 2.11
+  nodebb:
+    repo: keel-nodebb
+    name: Keel NodeBB
+    version: NodeBB 4.16.7
+    file: conf.d/main
+    match: NODEBB_VERSION=4.16.7

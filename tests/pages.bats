@@ -336,6 +336,12 @@ build() {
     [ ! -e "$OUT" ]
 }
 
+@test "a QEMU CPU type such as x86-64-v2-AES in a screen is not a token" {
+    { printf 'the VM has the CPU type %s\n' x86-64-v2-AES; seq 1 60; } > "$RUN/simple/br1/lxc-interactive/screens/01-root_password.txt"
+    run build
+    [ "$status" -eq 0 ]
+}
+
 @test "keel-app-page runs pages.py build" {
     run "$BATS_TEST_DIRNAME/../bin/keel-app-page" demo "$OUT" --apps "$TMP/apps.yaml" --repo "$REPO" --images "$TMP/images" \
         --mode "simple=$RUN/simple"
