@@ -54,16 +54,25 @@ def check_steps(name):
             % (MIRROR, name, MIRROR, name, MIRROR, name, KEYRING, name, name, name))
 
 
-def template(repo, image):
-    """The install steps of the LXC template IMAGE, (file name, sha256)"""
-    name, sha256 = image
-    return ("<h3>LXC template, for Proxmox VE</h3><p><code>%s</code></p><p class=\"sha\">sha256 <code>%s</code></p>"
-            "<h4>With the Keel index</h4><p>keel-pve gets the signed index of the Keel templates and checks"
+def index_steps(repo, testing):
+    """How to get the template through the Keel index, or, for an image of
+    the testing channel, why the index does not have it"""
+    if testing:
+        return ("<h4>The Keel index</h4><p>keel-pve does not show this template: the Keel index lists the"
+                " images of the stable channel only. Use the file.</p>")
+    return ("<h4>With the Keel index</h4><p>keel-pve gets the signed index of the Keel templates and checks"
             " the template against it. The Templates dialog of the Proxmox web interface does not show Keel"
             " templates. Install keel-pve from the Keel archive, suite <code>trixie-testing</code>, as its"
             ' <a href="https://git.pop.coop/Keel-Linux/keel-pve">README</a> says. Then run these commands on'
             " the Proxmox node:</p><pre class=\"code\">keel-pve update\nkeel-pve download local %s</pre>"
-            "<h4>With the file</h4><ol><li>Download the template, its <code>.sha512</code> and its"
+            % esc(repo))
+
+
+def template(repo, image, testing=False):
+    """The install steps of the LXC template IMAGE, (file name, sha256)"""
+    name, sha256 = image
+    return ("<h3>LXC template, for Proxmox VE</h3><p><code>%s</code></p><p class=\"sha\">sha256 <code>%s</code></p>"
+            "%s<h4>With the file</h4><ol><li>Download the template, its <code>.sha512</code> and its"
             " <code>.sha512.asc</code>.</li><li>Check the signature. Then check the digest.</li>"
             "<li>Copy the template to <code>/var/lib/vz/template/cache/</code> on the Proxmox node.</li>"
             "</ol><pre class=\"code\">%s\ncp %s /var/lib/vz/template/cache/</pre>"
@@ -72,7 +81,8 @@ def template(repo, image):
             "<h4>Make the container</h4><pre class=\"code\">pct create 200 local:vztmpl/%s --hostname %s"
             " \\\n  --unprivileged 1 --features nesting=1 \\\n  --net0 name=eth0,bridge=vmbr0,ip6=auto</pre>"
             "<p>Start the container and log in on its console as root. The first boot asks its questions"
-            " there.</p>" % (esc(name), esc(sha256), esc(repo), esc(check_steps(name)), esc(name), IMAGES_FINGERPRINT,
+            " there.</p>" % (esc(name), esc(sha256), index_steps(repo, testing), esc(check_steps(name)), esc(name),
+                             IMAGES_FINGERPRINT,
                              esc(name), esc(repo.replace("keel-", ""))))
 
 
@@ -89,7 +99,7 @@ def install(repo, page):
     """The install section of PAGE: the template and the ISO it names"""
     parts = ['<h2 id="install">Install</h2>']
     if page["template"]:
-        parts.append(template(repo, page["template"]))
+        parts.append(template(repo, page["template"], page.get("channel", "stable") == "testing"))
     if page["iso"]:
         parts.append(iso(page["iso"]))
     return "".join(parts)
@@ -97,7 +107,8 @@ def install(repo, page):
 
 STYLE = """
 .app main{padding-bottom:48px}.app .wrap>h2{margin-top:48px;border-top:1px solid var(--line);padding-top:24px}
-.app .release{color:var(--muted);margin:0 0 24px}.app .sha code{font-size:.8em;overflow-wrap:anywhere}
+.app .release{color:var(--muted);margin:0 0 24px}.app .notice{border:1px solid var(--line);
+border-left:4px solid var(--accent,currentColor);border-radius:var(--radius-sm);padding:8px 12px;margin:0 0 24px}.app .sha code{font-size:.8em;overflow-wrap:anywhere}
 .app .tag{font-size:.75em;border:1px solid var(--line);border-radius:10px;padding:0 6px;color:var(--muted)}
 .app table{border-collapse:collapse;width:100%}.app th,.app td{border:1px solid var(--line);padding:8px;
 vertical-align:top;text-align:left}.app thead th{background:var(--surface-2)}

@@ -287,6 +287,32 @@ build() {
     grep -q "pct create 200 local:vztmpl/$TPL" "$OUT/index.html"
 }
 
+@test "a page is of the stable channel by default: no testing notice, and the Keel index steps" {
+    run build
+    [ "$status" -eq 0 ]
+    run ! grep -q 'class="notice"' "$OUT/index.html"
+    run ! grep -q 'channel <strong>testing</strong>' "$OUT/index.html"
+    grep -q 'keel-pve download local keel-demo' "$OUT/index.html"
+}
+
+@test "--channel testing says so at the top and gives the file only, not the Keel index" {
+    run build --channel testing
+    [ "$status" -eq 0 ]
+    grep -q 'channel <strong>testing</strong>' "$OUT/index.html"
+    grep -q '<p class="notice"><strong>Testing.</strong>' "$OUT/index.html"
+    grep -q 'the Keel index lists the images of the stable channel only' "$OUT/index.html"
+    run ! grep -q 'keel-pve download local' "$OUT/index.html"
+    grep -q "https://mirror.keellinux.org/images/$TPL" "$OUT/index.html"
+    grep -q "pct create 200 local:vztmpl/$TPL" "$OUT/index.html"
+    python3 -I "$PAGES" check "$OUT"
+}
+
+@test "--channel takes stable or testing only" {
+    run build --channel nightly
+    [ "$status" -ne 0 ]
+    [ ! -e "$OUT/index.html" ]
+}
+
 @test "the page uses the stylesheet, the header and the footer of the site, and has no em dash" {
     run build
     [ "$status" -eq 0 ]

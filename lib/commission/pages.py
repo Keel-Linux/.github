@@ -3,6 +3,7 @@
 
 usage: pages.py build APP OUT --repo DIR --images FILE
                 (--evidence DIR | --mode MODE=DIR...) [--invites FILE]
+                [--channel stable|testing]
        pages.py check OUT [--invites FILE]
 
 build writes OUT/index.html and OUT/img/: the page that keellinux.org/apps/APP/
@@ -24,6 +25,11 @@ serves from the "pages" branch of the appliance repository. It reads:
                                vm-iso), as keel-commission writes them
     --mode cloud_simple=DIR    a pass of several nodes: DIR/meta and
     --mode cloud_advanced=DIR  DIR/NODE/ for each node
+    --channel testing          the image is in the testing channel only (a
+                               pre-release): the page says so at the top, and
+                               the install section gives the file only,
+                               because keel-pve shows only what the index of
+                               the stable channel lists. The default is stable.
 
 A folder whose name has "superseded" in it is never read: it holds the
 records of an image that a newer one replaced.
@@ -366,7 +372,7 @@ def build(args):
     found = manifest(args.repo)
     page = {"app": args.app, "entry": entry, "release": version, "about": about(args.repo),
             "manifest": found, "commit": commit(args.repo), "passes": passes,
-            "template": published["template"], "iso": published["iso"]}
+            "template": published["template"], "iso": published["iso"], "channel": args.channel}
     parent = os.path.dirname(os.path.abspath(args.out))
     os.makedirs(parent, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".pages-", dir=parent) as made:
@@ -398,6 +404,7 @@ def main(argv):
     one.add_argument("--mode", action="append", default=[])
     one.add_argument("--apps", default=os.path.join(here, "apps.yaml"))
     one.add_argument("--invites")
+    one.add_argument("--channel", choices=("stable", "testing"), default="stable")
     two = sub.add_parser("check")
     two.add_argument("out")
     two.add_argument("--invites")
