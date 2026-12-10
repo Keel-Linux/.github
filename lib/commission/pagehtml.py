@@ -31,6 +31,13 @@ ADMIN_ACCESS = ("<h3>Admin access</h3><p>Webmin and the other administration ser
                 " and you do not need an SSH tunnel.</p>")
 
 
+# the notice of a page whose image is in the testing channel only
+TESTING = ('<p class="notice"><strong>Testing.</strong> This image is in the <code>testing</code> channel of'
+           " Keel Linux only. It is not in the <code>stable</code> channel, and the Keel index of the Proxmox"
+           " templates does not list it. It passed the commissioning test (decision 0075), but it has no"
+           " promise of stable support. Use it to test, not for production data.</p>")
+
+
 class Refused(Exception):
     """A page that must not be written, and why"""
 
@@ -245,6 +252,11 @@ def modes(page, pictures, frame):
     return "".join(parts)
 
 
+def testing(page):
+    """True when the image of PAGE is in the testing channel only"""
+    return page.get("channel", "stable") == "testing"
+
+
 def render(page, frame, out, never):
     """index.html of PAGE; the pictures go to OUT/img/"""
     pictures = Pictures(out, never)
@@ -257,8 +269,10 @@ def render(page, frame, out, never):
         pagesite.header(), '<main id="main" class="app"><div class="wrap">',
         '<p class="crumbs"><a href="%s/appliances.html">Appliances</a> / %s</p>' % (pagesite.SITE, esc(entry["name"])),
         '<span class="eyebrow">%s</span><h1>%s</h1>' % (esc(entry["name"]), esc(entry["version"])),
-        '<p class="release">Keel release <strong>%s</strong>%s</p>' % (
-            esc(page["release"]), " &#183; image <code>%s</code>" % esc(image[0]) if image else ""),
+        '<p class="release">Keel release <strong>%s</strong>%s%s</p>' % (
+            esc(page["release"]), " &#183; image <code>%s</code>" % esc(image[0]) if image else "",
+            " &#183; channel <strong>testing</strong>" if testing(page) else ""),
+        TESTING if testing(page) else "",
         '<p class="lead">%s</p>' % esc(page["about"]) if page["about"] else "",
         pagesite.install(entry["repo"], page), first_boot(page["passes"], page["manifest"]),
         gallery(page["passes"], pictures), modes(page, pictures, frame), results(page["passes"]),

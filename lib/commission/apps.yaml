@@ -80,3 +80,9 @@ apps:
     version: NodeBB 4.16.7
     file: conf.d/main
     match: NODEBB_VERSION=4.16.7
+  opencloud:
+    repo: keel-opencloud
+    name: Keel OpenCloud
+    version: OpenCloud 9.1.2
+    file: conf.d/main
+    match: ge 9.1.2
