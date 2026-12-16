@@ -134,7 +134,7 @@ EOF
     [[ "$output" == *"is not a container id"* ]]
     run_pass vm-lxc
     [ "$status" -eq 2 ]
-    [[ "$output" == *"is not lxc-interactive, lxc-preseed, vm-iso, cloud_simple or cloud_advanced"* ]]
+    [[ "$output" == *"is not lxc-interactive, lxc-preseed, incus-preseed, vm-iso, cloud_simple or cloud_advanced"* ]]
     run "$KC" --contract "$TMP/c.yaml" --vmid 9001 --pass lxc-preseed --site br2 --out "$OUT"
     [ "$status" -eq 2 ]
     [[ "$output" == *"needs --template"* ]]

@@ -16,7 +16,7 @@
 # site_env SITE: the PVE host and the options of SITE.
 site_env() {
     local up="${1^^}" var
-    for var in KC_PVE KC_CT_OPTS KC_VM_OPTS KC_VM_STORAGE KC_VM_FIRMWARE KC_NAMESERVER; do
+    for var in KC_PVE KC_INCUS KC_INCUS_OPTS KC_CT_OPTS KC_VM_OPTS KC_VM_STORAGE KC_VM_FIRMWARE KC_NAMESERVER; do
         local site_var="${var}_$up"
         if [ -n "${!site_var:-}" ]; then
             printf -v "$var" '%s' "${!site_var}"

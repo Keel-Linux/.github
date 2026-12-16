@@ -1,8 +1,9 @@
 #!/bin/bash
 # The commissioning test of decisions 0075 and 0076: make a machine from a
-# template or an ISO as an operator does, on a Proxmox host, and check that
-# its first boot, its questions and its passwords work; for a cloud mode,
-# make every node of it on its own site and check them together.
+# template or an ISO as an operator does, on a Proxmox host (or the
+# template on an Incus host), and check that its first boot, its questions
+# and its passwords work; for a cloud mode, make every node of it on its
+# own site and check them together.
 #
 # usage: keel-commission --check CONTRACT
 #        keel-commission --contract CONTRACT --vmid N --pass PASS --site NAME
@@ -11,7 +12,10 @@
 #   --check      only read the contract (tests/commission.yaml of the
 #                appliance) and say whether it is valid
 #   --template   the template volume on the PVE host, for example
-#                local:vztmpl/debian-13-keel-wordpress_19.0-12_amd64.tar.zst
+#                local:vztmpl/debian-13-keel-wordpress_19.0-12_amd64.tar.zst;
+#                for incus-preseed the absolute path of the template file
+#                on the Incus host, for example
+#                /root/debian-13-keel-wordpress_19.0-26_amd64.tar.zst
 #   --iso        the ISO volume on the PVE host, for example
 #                local:iso/keel-mariadb-19.0-trixie-amd64.iso
 #   --vmid       a free container or VM id; one that exists is never
@@ -21,6 +25,15 @@
 #                lxc-preseed: the contract's instance description is put in
 #                the machine before its first boot, and no question may be
 #                left for keel-init (--template);
+#                incus-preseed: as lxc-preseed, on the Incus host of
+#                KC_INCUS. The template becomes an Incus image (a metadata
+#                tarball and the template, alias kc-FINGERPRINT, used again
+#                when it is there), the container kcVMID is unprivileged
+#                with nesting on, the description is pushed in before the
+#                first start, and after the first boot systemd must say
+#                running with no failed unit. The meta of the pass names the
+#                Incus version, the host kernel, the storage pool and its
+#                driver, the image fingerprint and the options;
 #                vm-iso: a VM boots the ISO, the installer and the first
 #                boot of the disk are answered on its screen (--iso). The
 #                VM has the CPU type of the contract's vm.cpu (kvm64,
@@ -43,6 +56,12 @@
 #                       a pass), e.g. "ssh -o BatchMode=yes root@pve1";
 #                       KC_PVE_<SITE> for a node on that site (KC_PVE_BR2)
 #   KC_CT_OPTS          more pct create options: storage, network, memory
+#   KC_INCUS            the command that reaches the Incus host (required for
+#                       incus-preseed, in place of KC_PVE), e.g.
+#                       "ssh -o BatchMode=yes root@incus1"; KC_INCUS_<SITE>
+#   KC_INCUS_OPTS       more incus init options, as written, for example
+#                       "-c security.idmap.isolated=true -s POOL"; no tab and
+#                       no line break (KC_INCUS_OPTS_<SITE>)
 #   KC_IMAGE_<NODE>     the image of that node (KC_IMAGE_WITNESS), in place
 #                       of the contract's; a node with the contract of
 #                       another appliance needs one of the two
@@ -76,8 +95,8 @@
 #   KC_ALERT_POLL       seconds between two reads of the topic (5)
 #
 # Exit: 0 every check passed, 1 a check failed, 2 usage or an invalid
-# contract, 3 the PVE host did not make or start the machine, 4 the vmid
-# is in use.
+# contract, 3 the PVE or Incus host did not make or start the machine, 4
+# the vmid (on Incus the container kcVMID) is in use.
 #
 # The secrets are made fresh for each run, are never the defaults and are
 # never written to the record, the screens or the guide: they say which
@@ -97,6 +116,8 @@ KC_LIB="$(cd "$(dirname "$0")/../lib/commission" && pwd)"
 . "$KC_LIB/web.sh"
 # shellcheck source=lib/commission/nodes.sh
 . "$KC_LIB/nodes.sh"
+# shellcheck source=lib/commission/incus.sh
+. "$KC_LIB/incus.sh"
 
 KC_BOOT_TIMEOUT="${KC_BOOT_TIMEOUT:-900}"
 KC_MAIL_WAIT="${KC_MAIL_WAIT:-600}"
@@ -105,6 +126,7 @@ KC_CONSOLE_STEPS="${KC_CONSOLE_STEPS:-90}"
 KC_POLL="${KC_POLL:-10}"
 KC_NODE_WAIT="${KC_NODE_WAIT:-3600}"
 KC_CT_OPTS="${KC_CT_OPTS:-}"
+KC_INCUS_OPTS="${KC_INCUS_OPTS:-}"
 KC_KEEP=0
 KC_SHOT=0
 
@@ -172,15 +194,29 @@ parse_args() {
     [[ "$KC_VMID" =~ ^[1-9][0-9]{2,8}$ ]] || die 2 "--vmid '$KC_VMID' is not a container id"
     case "$KC_PASS" in
         lxc-interactive|lxc-preseed) KC_KIND=lxc KC_IMAGE="$KC_TEMPLATE" ;;
+        incus-preseed) KC_KIND=incus KC_IMAGE="$KC_TEMPLATE" ;;
         vm-iso) KC_KIND=vm KC_IMAGE="$KC_ISO" ;;
         cloud_simple|cloud_advanced) KC_KIND=nodes KC_IMAGE=- ;;
-        *) die 2 "--pass '$KC_PASS' is not lxc-interactive, lxc-preseed, vm-iso, cloud_simple or cloud_advanced" ;;
+        *) die 2 "--pass '$KC_PASS' is not lxc-interactive, lxc-preseed, incus-preseed, vm-iso, cloud_simple or cloud_advanced" ;;
     esac
     [ -n "$KC_IMAGE" ] || die 2 "--pass $KC_PASS needs $([ "$KC_KIND" = vm ] && echo --iso || echo --template)"
     site_env "$KC_SITE"
+    [ "$KC_KIND" != incus ] || incus_env
     [ -n "${KC_PVE:-}" ] || die 2 "KC_PVE is not set: nothing reaches the PVE host"
     ntfy_env
     nameserver_env
+}
+
+# incus_env: the Incus host takes the place of the PVE host: pve() and the
+# tunnel of the web screenshots go to KC_INCUS. The template path goes into
+# commands on that host, so it is checked first; KC_INCUS_OPTS is the
+# operator's own shell text, checked only for a tab or a line break.
+incus_env() {
+    [ -n "${KC_INCUS:-}" ] || die 2 "KC_INCUS is not set: nothing reaches the Incus host"
+    incus_template_ok "$KC_IMAGE" \
+        || die 2 "--template '$KC_IMAGE' is not the absolute path of a .tar.zst, .tar.xz or .tar.gz on the Incus host"
+    incus_opts_ok || die 2 "KC_INCUS_OPTS has a tab or a line break"
+    KC_PVE="$KC_INCUS"
 }
 
 # nameserver_env: each KC_NAMESERVER value is a list of addresses, checked
@@ -256,12 +292,17 @@ answers_file() {
 
 write_meta() {
     local sha contract
-    sha=$(template_sha "$KC_IMAGE")
+    if [ "$KC_KIND" = incus ]; then
+        sha=$(incus_template_sha "$KC_IMAGE")
+    else
+        sha=$(template_sha "$KC_IMAGE")
+    fi
     contract=$(sha256sum "$KC_CONTRACT" | cut -d' ' -f1)
     # the release gate looks a template or an ISO up by its sha256
     printf 'pass\t%s\nsite\t%s\n%s\t%s\nsha256\t%s\ncontract\t%s\ndate\t%s\n' \
         "$KC_PASS" "$KC_SITE" "$([ "$KC_KIND" = vm ] && echo iso || echo template)" "$KC_IMAGE" \
         "$sha" "$contract" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$KC_DIR/meta"
+    [ "$KC_KIND" != incus ] || incus_meta
 }
 
 pass_interactive() {
@@ -282,7 +323,7 @@ pass_interactive() {
 }
 
 pass_preseed() {
-    local root="$KC_WORK/root" hook rc=0
+    local root="$KC_WORK/root" rc=0
     (umask 077; python3 -I "$KC_LIB/contract.py" instance "$KC_CONTRACT" "$root") || rc=$?
     [ "$rc" = 0 ] || exit "$rc"
     ct_create "$KC_IMAGE" >/dev/null || die 3 "pct create failed"
@@ -293,7 +334,12 @@ pass_preseed() {
     fi
     ct_start || die 3 "pct start failed"
     boot_or_fail || return 1
-    local hooks
+    preseed_checks
+}
+
+# preseed_checks: no hook of a question left its question for keel-init.
+preseed_checks() {
+    local hook hooks
     mapfile -t hooks < <(grep $'^question\t' <<< "$KC_TSV" | cut -f3 | sort -u)
     for hook in "${hooks[@]}"; do
         check_not_deferred "$hook"
@@ -329,14 +375,21 @@ pass_one() {
     case "$KC_PASS" in
         lxc-interactive) pass_interactive && done=1 ;;
         lxc-preseed) pass_preseed && done=1 ;;
+        incus-preseed) pass_incus && done=1 ;;
         vm-iso) pass_vm && done=1 ;;
     esac
     # a machine that never finished its first boot has nothing to check
-    if [ "$done" = 1 ] || [ "$KC_KIND" = lxc ]; then
+    if [ "$done" = 1 ] || [ "$KC_KIND" = lxc ] || [ "$KC_KIND" = incus ]; then
         common_checks
         web_shots
     fi
-    if [ "$KC_KIND" = vm ]; then vm_destroy; else ct_destroy; fi
+    if [ "$KC_KIND" = vm ]; then
+        vm_destroy
+    elif [ "$KC_KIND" = incus ]; then
+        incus_destroy
+    else
+        ct_destroy
+    fi
 }
 
 main() {
@@ -347,7 +400,11 @@ main() {
         echo "keel-commission: $KC_CONTRACT is a valid contract"
         exit 0
     fi
-    if [ "$KC_KIND" != nodes ] && pve "qm status $KC_VMID >/dev/null 2>&1 || pct status $KC_VMID >/dev/null 2>&1"; then
+    if [ "$KC_KIND" = incus ]; then
+        if incus_exists; then
+            die 4 "container $(incus_name) exists; keel-commission only uses a free name"
+        fi
+    elif [ "$KC_KIND" != nodes ] && pve "qm status $KC_VMID >/dev/null 2>&1 || pct status $KC_VMID >/dev/null 2>&1"; then
         die 4 "vmid $KC_VMID exists; keel-commission only uses a free id"
     fi
     local names

@@ -32,6 +32,11 @@ guest_sh() {
         vm_guest_sh
         return
     fi
+    if [ "${KC_KIND:-lxc}" = incus ]; then
+        # the PATH and --norc as for pct exec below
+        pve "incus exec kc$KC_VMID -- env PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin bash --norc -s"
+        return
+    fi
     # --norc: bash sources ~/.bashrc when it sees SSH_CLIENT, which pct exec
     # passes on from the ssh session, and the .bashrc of root starts
     # confconsole once (BR2, 2026-11-05): a check must not spend that.
