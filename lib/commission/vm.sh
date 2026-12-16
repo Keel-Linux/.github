@@ -31,6 +31,9 @@ KC_HOST_TMP="${KC_HOST_TMP:-/tmp}"
 KC_END_SCREEN="${KC_END_SCREEN:-Configuration Console}"
 # the back title of every inithooks screen of the first boot
 KC_FIRSTBOOT_SCREEN="${KC_FIRSTBOOT_SCREEN:-First boot configuration}"
+# the back title of the inithooks screen that asks for a reboot after the
+# first boot installed a new kernel (99reboot). Its default is Reboot.
+KC_REBOOT_SCREEN="${KC_REBOOT_SCREEN:-Reboot after kernel update}"
 
 # vm_value KEY: memory, cores or disk of the contract's vm section.
 vm_value() {
@@ -238,8 +241,8 @@ vm_act() {
 # vm_drive PHASE TABLE: answer the screens of the VM until the table's last
 # screen is answered (the installer) or the first boot has ended. A screen
 # is acted on once it stays the same for one poll. In the first boot, a
-# screen of inithooks (KC_FIRSTBOOT_SCREEN on it) that is no entry of the
-# table gets Enter, its default, after KC_CONSOLE_TIMEOUT seconds; any other
+# screen of inithooks (KC_FIRSTBOOT_SCREEN or KC_REBOOT_SCREEN on it) that
+# is no entry of the table gets Enter, its default, after KC_CONSOLE_TIMEOUT seconds; any other
 # screen only gets a screenshot.
 # Writes KC_SEEN, KC_DONE, KC_STUCK and KC_NOAGENT to KC_LOG.
 vm_drive() {
@@ -285,7 +288,7 @@ vm_drive() {
             vm_act "$line" "$text" || { echo "KC_DONE $phase" >> "$KC_LOG"; return 0; }
             continue
         fi
-        if [ "$phase" = installer ] || ! grep -qF -- "$KC_FIRSTBOOT_SCREEN" <<< "$text"; then
+        if [ "$phase" = installer ] || ! vm_inithooks_screen "$text"; then
             # tkl-installer asks only what its table names: any other screen
             # is its progress, kept once, and an Enter there went to the next
             # question and answered it (BR1, 2026-11-05). In the first boot,
@@ -306,6 +309,14 @@ vm_drive() {
     done
     echo "KC_STUCK $phase" >> "$KC_LOG"
     return 1
+}
+
+# vm_inithooks_screen TEXT: TEXT is a screen of inithooks in the first
+# boot: its back title is the first boot title or the title of the kernel
+# reboot question. With no Enter there, the first boot waits for ever
+# (BR1, 2026-12-16: a new kernel from the security updates).
+vm_inithooks_screen() {
+    grep -qF -- "$KC_FIRSTBOOT_SCREEN" <<< "$1" || grep -qF -- "$KC_REBOOT_SCREEN" <<< "$1"
 }
 
 # vm_firstboot_over TEXT: the first boot has ended. The guest is asked

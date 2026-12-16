@@ -51,7 +51,7 @@ EOF
 
 # screens NAME...: the screens of the VM in order; a name is a line of
 # text on a screen with the first boot title, PLAIN:TEXT a screen with only
-# TEXT on it, or NOAGENT
+# TEXT on it, REBOOT the kernel reboot question of 99reboot, or NOAGENT
 screens() {
     local n=0 text
     mkdir -p "$STATE/screens"
@@ -59,6 +59,8 @@ screens() {
         n=$((n + 1))
         if [ "$text" = NOAGENT ]; then
             echo NOAGENT > "$STATE/screens/$(printf %02d "$n")"
+        elif [ "$text" = REBOOT ]; then
+            printf ' Keel Linux - Reboot after kernel update\n  Reboot now?\n\n  <Reboot>   < Skip >\n' > "$STATE/screens/$(printf %02d "$n")"
         elif [[ "$text" == PLAIN:* ]]; then
             printf '%s\n' "${text#PLAIN:}" > "$STATE/screens/$(printf %02d "$n")"
         else
@@ -521,7 +523,7 @@ print(vmhost.address("9001"))' "$H"
         "Root Password Confirm password" "App password" "System Notifications" \
         "Something nobody declared" "Something nobody declared" \
         "Invite: keel1:ABC through fd00::7" "Security updates" \
-        $'Invite: keel1:XY\ufffd through fd00::8'
+        $'Invite: keel1:XY\ufffd through fd00::8' REBOOT
     run_vm
     echo "$output"
     for want in "pass  installer.asked.scheme" "pass  installer.asked.medium" \
@@ -567,7 +569,10 @@ print(vmhost.address("9001"))' "$H"
     run grep -c 'keel1:XY\|fd00::8' "$OUT/vm-iso/console.log"
     [ "$output" = 0 ]
     # a screen that stays the same after its Enter gets Enter again, later
-    [ "$(ls "$s" | grep -c 'firstboot-screen.png')" -eq 4 ]
+    [ "$(ls "$s" | grep -c 'firstboot-screen.png')" -eq 5 ]
+    # the kernel reboot question of 99reboot gets Enter, its default Reboot
+    grep -l 'Reboot after kernel update' "$s"/*-firstboot-screen.txt
+    [ "$(grep -c $'\tfirstboot-screen\tscreens/[0-9]*-firstboot-screen.png\t<ret>$' "$OUT/vm-iso/screens.tsv")" -eq 5 ]
     # no guest exec; SSH only after the first boot, with the root secret
     run grep -c 'qm guest' "$LOG"
     [ "$output" = 0 ]

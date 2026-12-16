@@ -182,7 +182,7 @@ case "$1" in
             # a progress screen (Please wait) and a screen with no first boot
             # title (the reboot) go on by themselves after 4 reads
             if [[ "$f" == */screen.ppm ]] && [ "$screen" != "$STATE/screens/last" ] && ! grep -qx NOAGENT "$screen" \
-                && { grep -q 'Please wait' "$screen" || ! grep -q 'First boot configuration' "$screen"; }; then
+                && { grep -q 'Please wait' "$screen" || ! grep -qE 'First boot configuration|Reboot after kernel update' "$screen"; }; then
                 reads=$(( $(cat "$STATE/reads" 2>/dev/null || echo 0) + 1 ))
                 echo "$reads" > "$STATE/reads"
                 [ "$reads" -lt 4 ] || { echo $((cur + 1)) > "$STATE/cur"; rm "$STATE/reads"; }
