@@ -70,14 +70,15 @@ incus_meta() {
 # template file. An Incus split image is a metadata tarball and the root
 # file system tarball, and its fingerprint is the sha256 of the two files
 # one after the other. The metadata tarball is the same for each run of
-# one template, so an image that is already on the host has the same
+# one template file (its creation date is the time the file was last
+# changed: Incus refuses an image with no creation date, or 0), so an image that is already on the host has the same
 # fingerprint: the pass uses it again and does not import it again. The
 # alias is kc- and the first 12 digits of the fingerprint. Prints the
 # fingerprint.
 incus_image() {
     local fp s
     s="set -e; t='$1'; d=\$(mktemp -d); trap 'rm -rf \"\$d\"' EXIT; trap 'exit 1' HUP INT TERM PIPE; "
-    s+="printf 'architecture: x86_64\\ncreation_date: 0\\nproperties:\\n  description: keel-commission %s\\n  os: debian\\n' \"\${t##*/}\" > \"\$d/metadata.yaml\"; "
+    s+="printf 'architecture: x86_64\\ncreation_date: %s\\nproperties:\\n  description: keel-commission %s\\n  os: debian\\n' \"\$(stat -c %Y \"\$t\")\" \"\${t##*/}\" > \"\$d/metadata.yaml\"; "
     s+="tar -C \"\$d\" --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -cf \"\$d/meta.tar\" metadata.yaml; "
     s+="f=\$(cat \"\$d/meta.tar\" \"\$t\" | sha256sum | cut -d' ' -f1); a=kc-\$(printf %s \"\$f\" | cut -c1-12); "
     s+="incus image info \"\$f\" >/dev/null 2>&1 || incus image import \"\$d/meta.tar\" \"\$t\" --alias \"\$a\" >/dev/null; "
