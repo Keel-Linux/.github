@@ -182,12 +182,15 @@ EOF
     [[ "$output" == *"systemd says running; failed units: anubis@wordpress.service"* ]]
 }
 
-@test "incus: a first boot that never ends still gets the common checks" {
+@test "incus: a first boot that never ends still gets the common checks and names the failed units" {
     incus_setup
     rm "$STATE/boot-done"
+    printf 'degraded\n' > "$STATE/system-state"
+    printf 'inithooks.service loaded failed failed inithooks\n' > "$STATE/failed-units"
     run_incus
     [ "$status" -eq 1 ]
     [[ "$output" == *"fail  firstboot.finished"* ]]
+    [[ "$output" == *"systemd says degraded; failed units: inithooks.service"* ]]
     [[ "$output" == *"pass  service.nginx"* ]]
     grep -q 'incus delete --force kc9001' "$LOG"
 }

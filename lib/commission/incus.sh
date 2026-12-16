@@ -145,7 +145,13 @@ pass_incus() {
         record fail instance.written "could not write /etc/keel/instance.yaml"
     fi
     incus_start || die 3 "incus start failed"
-    boot_or_fail || return 1
+    # a first boot that does not end has a failed unit in most cases (no
+    # /dev/tty1 for inithooks, an AppArmor denial): the record names it.
+    # The boot timeout is spent: wait one more minute at most
+    if ! boot_or_fail; then
+        check_system_running 60
+        return 1
+    fi
     check_system_running
     preseed_checks
 }

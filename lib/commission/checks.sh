@@ -139,12 +139,12 @@ check_not_deferred() {
 
 # check_system_running: after the first boot, systemd says that the system
 # is running, and it lists no failed unit. "starting" is waited for, up to
-# KC_BOOT_TIMEOUT seconds. The incus-preseed pass makes this check: a unit
+# SECONDS (KC_BOOT_TIMEOUT when not given). The incus-preseed pass makes this check: a unit
 # that the host's AppArmor or the missing /dev/tty1 of an Incus container
 # stops is a failed unit (2026-12-16).
 check_system_running() {
     local state units
-    state=$(printf 'timeout %s systemctl is-system-running --wait 2>/dev/null\n' "$KC_BOOT_TIMEOUT" | guest_sh 2>/dev/null)
+    state=$(printf 'timeout %s systemctl is-system-running --wait 2>/dev/null\n' "${1:-$KC_BOOT_TIMEOUT}" | guest_sh 2>/dev/null)
     units=$(printf 'systemctl --failed --no-legend --plain 2>/dev/null\n' | guest_sh 2>/dev/null | awk '{print $1}' | paste -sd ' ' -)
     if [ "$state" = running ] && [ -z "$units" ]; then
         record pass system.running "systemd says running, no failed unit"
