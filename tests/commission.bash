@@ -100,7 +100,11 @@ case "$1" in
     image)
         case "$2" in
             info) [ -e "$STATE/image" ] ;;
-            import) [ ! -e "$STATE/import-fails" ] && touch "$STATE/image" && echo "${*: -1}," >> "$STATE/aliases" ;;
+            import)
+                # Incus refuses metadata with no creation date, or 0
+                tar -xOf "$3" metadata.yaml | grep -q '^creation_date: [1-9][0-9]*$' \
+                    || { echo "Error: Missing creation date" >&2; exit 1; }
+                [ ! -e "$STATE/import-fails" ] && touch "$STATE/image" && echo "${*: -1}," >> "$STATE/aliases" ;;
             alias)
                 case "$3" in
                     list) cat "$STATE/aliases" 2>/dev/null ;;
