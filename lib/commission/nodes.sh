@@ -185,6 +185,17 @@ node_run() {
     [ -z "${KC_NTFY_TOPIC:-}" ] || node_monitor
     common_checks
     web_shots
+    # the operator journey (0109) runs on the first node only
+    [ "$KC_NODE" != "${KC_NODES[0]%%$'\t'*}" ] || node_journey
+}
+
+# node_journey: the journey on a node that is no VM.
+node_journey() {
+    if [ "$KC_KIND" = vm ]; then
+        [ -z "${KC_JOURNEY:-}" ] || record fail journey.vm "the first node is a VM: the journey is not for a VM"
+        return 0
+    fi
+    journey_run
 }
 
 # node_free: fail when the vmid of a node is in use on its host.

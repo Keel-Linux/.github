@@ -137,18 +137,21 @@ check_not_deferred() {
     fi
 }
 
-# check_system_running: after the first boot, systemd says that the system
-# is running, and it lists no failed unit. "starting" is waited for, up to
-# SECONDS (KC_BOOT_TIMEOUT when not given). The incus-preseed pass makes this check: a unit
-# that the host's AppArmor or the missing /dev/tty1 of an Incus container
-# stops is a failed unit (2026-12-16).
+# check_system_running [SECONDS [PREFIX]]: after the first boot, systemd
+# says that the system is running, and it lists no failed unit. "starting"
+# is waited for, up to SECONDS (KC_BOOT_TIMEOUT when not given or empty).
+# The incus-preseed pass makes this check: a unit that the host's AppArmor
+# or the missing /dev/tty1 of an Incus container stops is a failed unit
+# (2026-12-16). PREFIX goes before the name of the check (journey.).
 check_system_running() {
     local state units
     state=$(printf 'timeout %s systemctl is-system-running --wait 2>/dev/null\n' "${1:-$KC_BOOT_TIMEOUT}" | guest_sh 2>/dev/null)
+    # one word: the node must not add a line to the record
+    state="${state%%[[:space:]]*}"
     units=$(printf 'systemctl --failed --no-legend --plain 2>/dev/null\n' | guest_sh 2>/dev/null | awk '{print $1}' | paste -sd ' ' -)
     if [ "$state" = running ] && [ -z "$units" ]; then
-        record pass system.running "systemd says running, no failed unit"
+        record pass "${2:-}system.running" "systemd says running, no failed unit"
     else
-        record fail system.running "systemd says ${state:-nothing}; failed units: ${units:-none}"
+        record fail "${2:-}system.running" "systemd says ${state:-nothing}; failed units: ${units:-none}"
     fi
 }
