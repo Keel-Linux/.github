@@ -18,6 +18,7 @@ TITLES = {"simple": "Simple: one node",
           "cloud_advanced": "Cloud advanced: two data nodes and a witness"}
 PASSES = {"lxc-interactive": "the LXC template, answered on the console",
           "lxc-preseed": "the LXC template, described before the boot",
+          "incus-preseed": "the LXC template on Incus, described before the boot",
           "vm-iso": "the ISO in a virtual machine"}
 
 

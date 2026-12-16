@@ -21,8 +21,8 @@ serves from the "pages" branch of the appliance repository. It reads:
                                for the single machines, DIR/cloud/cloud_simple
                                and DIR/cloud/cloud_advanced for the pairs
     --mode simple=DIR          a run of single machines: DIR/SITE/PASS/ with
-                               meta, record.tsv and screens.tsv (lxc-* and
-                               vm-iso), as keel-commission writes them
+                               meta, record.tsv and screens.tsv (lxc-*,
+                               incus-preseed and vm-iso), as keel-commission writes them
     --mode cloud_simple=DIR    a pass of several nodes: DIR/meta and
     --mode cloud_advanced=DIR  DIR/NODE/ for each node
     --channel testing          the image is in the testing channel only (a

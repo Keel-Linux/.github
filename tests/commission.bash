@@ -76,6 +76,60 @@ case "$1" in
 esac
 EOF
 
+    # incus: the Incus host of the incus-preseed pass, by state files as
+    # pct. The image is there with $STATE/image; file create and file push
+    # write under $GUEST/9001/rootfs with the mode they were given; exec
+    # runs the guest script as pct exec does.
+    cat > "$FAKES/incus" <<'EOF'
+#!/bin/bash
+printf 'incus %s\n' "$*" >> "$LOG"
+mode="" args=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --mode) mode="$2"; shift ;;
+        --uid|--gid|-c|-s) shift ;;
+        --type=*|-p) ;;
+        *) args+=("$1") ;;
+    esac
+    shift
+done
+set -- "${args[@]}"
+case "$1" in
+    version) printf 'Client version: 6.0.4\nServer version: 6.0.4\n' ;;
+    info) [ -e "$STATE/exists" ] ;;
+    image)
+        case "$2" in
+            info) [ -e "$STATE/image" ] ;;
+            import) [ ! -e "$STATE/import-fails" ] && touch "$STATE/image" && echo "${*: -1}," >> "$STATE/aliases" ;;
+            alias)
+                case "$3" in
+                    list) cat "$STATE/aliases" 2>/dev/null ;;
+                    create) echo "$4," >> "$STATE/aliases" ;;
+                esac ;;
+        esac ;;
+    init) [ ! -e "$STATE/create-fails" ] && touch "$STATE/exists" ;;
+    list) echo bt ;;
+    storage) printf 'default,dir,,2,CREATED\nbt,btrfs,,1,CREATED\n' ;;
+    file)
+        [ -e "$STATE/mount-fails" ] && exit 1
+        if [ "$2" = push ]; then
+            dest="$GUEST/9001/rootfs/${4#*/}"
+            [ "${dest: -1}" != / ] || dest="$dest$(basename "$3")"
+            cp "$3" "$dest"
+        else
+            dest="$GUEST/9001/rootfs/${3#*/}"
+            mkdir -p "$dest"
+        fi
+        chmod "$mode" "$dest" ;;
+    start) [ ! -e "$STATE/start-fails" ] && cp "$STATE/boot-done" "$GUEST/etc/default/inithooks" 2>/dev/null; [ ! -e "$STATE/start-fails" ] ;;
+    delete) rm -f "$STATE/exists" ;;
+    exec)
+        sed -e "s#/etc/default/#$GUEST/etc/default/#g" -e "s#/var/#$GUEST/var/#g" \
+            -e "s#/usr/lib/inithooks/#$GUEST/usr/lib/inithooks/#g" \
+            | KC_FAKE_VMID="${2#kc}" PATH="$GBIN:$PATH" bash -s ;;
+esac
+EOF
+
     # expect: keep the script, print the screen the case asked for, the
     # screen of that container when the case has one
     cat > "$FAKES/expect" <<'EOF'
@@ -226,6 +280,11 @@ EOF
     cat > "$GBIN/systemctl" <<'EOF'
 #!/bin/bash
 # --failed: the failed units the case wrote, $STATE/failed-units
+# is-system-running: $STATE/system-state, else running
+if [[ " $* " == *" is-system-running "* ]]; then
+    cat "$STATE/system-state" 2>/dev/null || echo running
+    exit 0
+fi
 if [[ " $* " == *" --failed "* ]]; then
     cat "$STATE/failed-units" 2>/dev/null
     exit 0
