@@ -7,7 +7,8 @@
 #
 # usage: keel-commission --check CONTRACT
 #        keel-commission --contract CONTRACT --vmid N --pass PASS --site NAME
-#                        --out DIR [--template VOLID] [--iso VOLID] [--keep]
+#                        --out DIR [--template VOLID] [--iso VOLID]
+#                        [--journey FILE [--upgrade DIR] [--relay FILE]] [--keep]
 #
 #   --check      only read the contract (tests/commission.yaml of the
 #                appliance) and say whether it is valid
@@ -49,6 +50,22 @@
 #   --site       the site name written in the record (br1, br2)
 #   --out        where the record goes: DIR/PASS/record.tsv, meta, the
 #                console transcript, the screens, and DIR/guide.md
+#   --journey    the operator journey of the appliance (tests/journey.yaml,
+#                decision 0109): after the checks of the pass, on its
+#                machine (the first node of a cloud pass), keel diff, each
+#                overlay off and on by one word of the spec and keel spec
+#                apply --system, the mail relay, the checks of the journey,
+#                keel diff again and systemd; journey.* lines in the
+#                record. Its instance, when it has one, is the description
+#                of lxc-preseed and incus-preseed in place of the
+#                contract's. Not for vm-iso. The format: keel-journey --help
+#   --upgrade    with --journey: a directory of .deb files and their
+#                SHA256SUMS; apt installs those of the installed packages
+#                in the node first, as the upgrade test of 0090 does
+#   --relay      with --journey: a file (mode 600) of host=, user=,
+#                password=, sender= and domain= lines, the test relay of
+#                keel-commission-relay; the node sends through it on port
+#                587 and 465, and KC_RELAY reads what it delivered
 #   --keep       leave the machines after the run, to look at them
 #
 # Environment:
@@ -92,6 +109,10 @@
 #                       "Authorization: Bearer tk_..." (mode 600), for the
 #                       checks with an alert
 #   KC_CURL             the curl that reads the topic (curl)
+#   KC_RELAY            the command that runs a script from its standard
+#                       input on the test relay host, for --relay, e.g.
+#                       "ssh -o BatchMode=yes root@pve pct exec 9720 -- bash -s"
+#   KC_RELAY_WAIT       seconds to wait for a mail on the relay (300)
 #   KC_ALERT_POLL       seconds between two reads of the topic (5)
 #
 # Exit: 0 every check passed, 1 a check failed, 2 usage or an invalid
@@ -118,6 +139,8 @@ KC_LIB="$(cd "$(dirname "$0")/../lib/commission" && pwd)"
 . "$KC_LIB/nodes.sh"
 # shellcheck source=lib/commission/incus.sh
 . "$KC_LIB/incus.sh"
+# shellcheck source=lib/commission/journey.sh
+. "$KC_LIB/journey.sh"
 
 KC_BOOT_TIMEOUT="${KC_BOOT_TIMEOUT:-900}"
 KC_MAIL_WAIT="${KC_MAIL_WAIT:-600}"
@@ -170,7 +193,7 @@ resolve() {
 
 parse_args() {
     KC_CONTRACT="" KC_TEMPLATE="" KC_ISO="" KC_VMID="" KC_PASS="" KC_SITE="" KC_OUT=""
-    KC_CHECK_ONLY=0
+    KC_CHECK_ONLY=0 KC_JOURNEY="" KC_UPGRADE="" KC_RELAY_FILE=""
     while [ $# -gt 0 ]; do
         case "$1" in
             --check) KC_CHECK_ONLY=1; KC_CONTRACT="${2:-}"; shift ;;
@@ -181,6 +204,9 @@ parse_args() {
             --pass) KC_PASS="${2:-}"; shift ;;
             --site) KC_SITE="${2:-}"; shift ;;
             --out) KC_OUT="${2:-}"; shift ;;
+            --journey) KC_JOURNEY="${2:-}"; shift ;;
+            --upgrade) KC_UPGRADE="${2:-}"; shift ;;
+            --relay) KC_RELAY_FILE="${2:-}"; shift ;;
             --keep) KC_KEEP=1 ;;
             *) usage ;;
         esac
@@ -324,7 +350,7 @@ pass_interactive() {
 
 pass_preseed() {
     local root="$KC_WORK/root" rc=0
-    (umask 077; python3 -I "$KC_LIB/contract.py" instance "$KC_CONTRACT" "$root") || rc=$?
+    (umask 077; python3 -I "$KC_LIB/contract.py" instance "${KC_INSTANCE_FROM:-$KC_CONTRACT}" "$root") || rc=$?
     [ "$rc" = 0 ] || exit "$rc"
     ct_create "$KC_IMAGE" >/dev/null || die 3 "pct create failed"
     if ct_write_instance "$root"; then
@@ -382,6 +408,9 @@ pass_one() {
     if [ "$done" = 1 ] || [ "$KC_KIND" = lxc ] || [ "$KC_KIND" = incus ]; then
         common_checks
         web_shots
+        # the operator journey (0109) after the checks: a container whose
+        # first boot did not end is still the node an operator gets
+        journey_run
     fi
     if [ "$KC_KIND" = vm ]; then
         vm_destroy
@@ -400,6 +429,7 @@ main() {
         echo "keel-commission: $KC_CONTRACT is a valid contract"
         exit 0
     fi
+    journey_env
     if [ "$KC_KIND" = incus ]; then
         if incus_exists; then
             die 4 "container $(incus_name) exists; keel-commission only uses a free name"

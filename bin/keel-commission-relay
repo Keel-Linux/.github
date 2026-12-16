@@ -1,0 +1,93 @@
+#!/bin/bash
+# keel-commission-relay: set up the test mail relay of the operator journey
+# (decision 0109) on a fresh Debian 13 machine, check it, and write the
+# relay file of keel-commission --relay.
+#
+# usage: keel-commission-relay --out FILE [--domain DOMAIN] [--user USER]
+#                              [--sender ADDRESS] [--host ADDRESS]
+#
+#   --out      the relay file to write, mode 600: host=, user=, password=,
+#              sender= and domain= lines
+#   --domain   the test domain whose every address the relay keeps in one
+#              maildir (journey.test)
+#   --user     the SASL login (sender)
+#   --sender   the one envelope sender that login may use
+#              (sender@relay.test)
+#   --host     the address the nodes reach the relay at; the default is the
+#              first global IPv6 address of the relay
+#
+# KC_RELAY is the command that runs a script from its standard input on the
+# relay machine as root, for example
+# "ssh -o BatchMode=yes root@pve pct exec 9720 -- bash -s". The script is
+# lib/commission/relay-setup.bash: Postfix with Dovecot SASL, port 587 with
+# STARTTLS required and port 465 with TLS from the start, the snakeoil
+# certificate, only the login and its sender, delivery only to the test
+# domain. A self test sends with the allowed login and sender on both ports
+# and checks that another sender, another domain, a wrong password and no
+# login are refused.
+#
+# The password is new for each run. It goes to the relay only on the
+# standard input of the script, and to FILE; it is never printed.
+#
+# Exit: 0 the relay works, 1 a check of the self test failed, 2 usage,
+# 3 the setup failed.
+set -uo pipefail
+
+lib="$(cd "$(dirname "$0")/../lib/commission" && pwd)"
+
+usage() {
+    sed -n '/^# usage:/,/^#              first global/s/^# \{0,1\}//p' "$0" >&2
+    exit 2
+}
+
+die() {
+    echo "keel-commission-relay: $2" >&2
+    exit "$1"
+}
+
+out="" domain=journey.test user=sender sender=sender@relay.test host=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --out) out="${2:-}"; shift ;;
+        --domain) domain="${2:-}"; shift ;;
+        --user) user="${2:-}"; shift ;;
+        --sender) sender="${2:-}"; shift ;;
+        --host) host="${2:-}"; shift ;;
+        *) usage ;;
+    esac
+    shift
+done
+[ -n "$out" ] || usage
+[[ $domain =~ ^[a-z0-9.-]+$ ]] || die 2 "--domain '$domain' is not a domain"
+[[ $user =~ ^[A-Za-z0-9@._+-]+$ ]] || die 2 "--user '$user' is not a login"
+[[ $sender =~ ^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+$ ]] || die 2 "--sender '$sender' is not an address"
+[[ $host =~ ^[0-9A-Za-z.:-]*$ ]] || die 2 "--host '$host' is not an address"
+[ -n "${KC_RELAY:-}" ] || die 2 "KC_RELAY is not set: nothing reaches the relay machine"
+
+password=""
+until [[ $password =~ [A-Z] && $password =~ [a-z] && $password =~ [0-9] ]]; do
+    password=$(LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 24)
+done
+
+# relay_script: the values, then the setup script
+relay_script() {
+    printf 'RELAY_USER=%q\nRELAY_PASSWORD=%q\nRELAY_SENDER=%q\nRELAY_DOMAIN=%q\n' "$user" "$password" "$sender" "$domain"
+    cat "$lib/relay-setup.bash"
+}
+
+# shellcheck disable=SC2086
+result=$(relay_script | $KC_RELAY) || die 3 "the setup of the relay failed"
+printf '%s\n' "$result" | grep -E $'^(pass|fail)\t'
+[ -n "$host" ] || host=$(sed -n 's/^host\t//p' <<< "$result" | head -n 1)
+[[ $host =~ ^[0-9A-Za-z.:-]+$ ]] || die 3 "the relay named no address; give --host"
+# a new file of mode 600, then moved over OUT: an OUT that others could
+# read, or a link, never gets the password
+tmp=$(umask 077; mktemp "$(dirname "$out")/.relay.XXXXXX") || die 3 "cannot write $out"
+printf 'host=%s\nuser=%s\npassword=%s\nsender=%s\ndomain=%s\n' "$host" "$user" "$password" "$sender" "$domain" > "$tmp"
+mv -f "$tmp" "$out" || die 3 "cannot write $out"
+echo "keel-commission-relay: the relay file is $out (host $host)"
+if ! grep -q $'^pass\t' <<< "$result" || grep -q $'^fail\t' <<< "$result"; then
+    echo "keel-commission-relay: FAIL, the self test of the relay failed" >&2
+    exit 1
+fi
+echo "keel-commission-relay: PASS"

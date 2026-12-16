@@ -73,7 +73,10 @@ def load(path):
     return data, []
 
 
-def check_one(index, check, base, names):
+def check_one(index, check, base, names, items=ITEMS, paths=SCRIPT_PATH):
+    """The errors of one check and the items it covers. ITEMS None takes
+    any name as an item (the journey of 0109); PATHS finds the scripts of
+    the repository that the run line names."""
     where = f"checks[{index}]"
     if not isinstance(check, dict):
         return [f"{where}: is not a mapping"], set()
@@ -88,12 +91,12 @@ def check_one(index, check, base, names):
     covers = check.get("covers")
     covered = set()
     if not isinstance(covers, list):
-        errors.append(f"{where}.covers: must be a list of {', '.join(ITEMS)}")
+        errors.append(f"{where}.covers: must be a list of " + (", ".join(items) if items else "names"))
     elif not covers:
         errors.append(f"{where}.covers: must name at least one item")
     else:
         for item in covers:
-            if item in ITEMS:
+            if (item in items) if items else (isinstance(item, str) and bool(NAME.match(item))):
                 covered.add(item)
             else:
                 errors.append(f"{where}.covers: unknown item {item}")
@@ -101,7 +104,7 @@ def check_one(index, check, base, names):
     if not isinstance(run, str) or not run.strip() or "\t" in run or "\n" in run:
         errors.append(f"{where}.run: must be a command on one line")
     else:
-        for path in SCRIPT_PATH.findall(run):
+        for path in paths.findall(run):
             if not os.path.isfile(os.path.join(base, path)):
                 errors.append(f"{where}.run: {path} is not in the repository")
     if check.get("output", "exit") not in OUTPUTS:
@@ -157,10 +160,10 @@ def validate(data, base):
     return errors
 
 
-def script(data):
+def script(data, what="upgrade checks", decision="0090"):
     out = [
         "#!/bin/bash",
-        f"# the upgrade checks of {data['application']} (decision 0090), run",
+        f"# the {what} of {data['application']} (decision {decision}), run",
         "# inside the node from the copy of the tests/ directory",
         "r() { printf '%s\\t%s\\t%s\\n' \"$1\" \"$2\" \"$3\"; }",
         "np=0; nf=0",
@@ -206,4 +209,5 @@ def main():
         print(script(data))
 
 
-main()
+if __name__ == "__main__":
+    main()

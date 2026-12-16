@@ -133,7 +133,7 @@ incus_destroy() {
 # pass_incus: the pass incus-preseed.
 pass_incus() {
     local root="$KC_WORK/root" fp rc=0
-    (umask 077; python3 -I "$KC_LIB/contract.py" instance "$KC_CONTRACT" "$root") || rc=$?
+    (umask 077; python3 -I "$KC_LIB/contract.py" instance "${KC_INSTANCE_FROM:-$KC_CONTRACT}" "$root") || rc=$?
     [ "$rc" = 0 ] || exit "$rc"
     fp=$(incus_image "$KC_IMAGE") || die 3 "incus image import of $KC_IMAGE failed"
     printf 'image\t%s\n' "$fp" >> "$KC_DIR/meta"
