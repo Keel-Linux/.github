@@ -86,3 +86,9 @@ apps:
     version: OpenCloud 9.1.2
     file: conf.d/main
     match: ge 9.1.2
+  mdbook:
+    repo: keel-mdbook
+    name: Keel MdBook
+    version: mdBook 0.4.48 of Debian 13
+    file: plan/main
+    match: "Debian 13, 0.4.48"
