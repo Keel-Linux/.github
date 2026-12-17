@@ -9,6 +9,9 @@ two seconds, as the challenge of Anubis does once it is solved. /late has
 the form in the page but hidden, and blocks its submit, until a script shows
 it after five seconds, as the login page of Odoo 18 does until its lazy
 script has loaded; /never is the same page, and its form never shows.
+/themed has a stylesheet that loads and two that the page turns off, one
+with the disabled attribute and one from its script, as the theme switch of
+mdBook does; /broken has a stylesheet link that answers a page of HTML.
 """
 
 import http.server
@@ -24,6 +27,12 @@ HIDDEN = ('<h1>Login</h1><form id=f method=post action=/ style="display:none">'
           '<script>var f = document.getElementById("f");'
           'function block(e) { e.preventDefault(); e.stopImmediatePropagation(); }'
           'f.addEventListener("submit", block, true);%s</script>')
+THEMED = ('<link rel=stylesheet href=/main.css>'
+          '<link rel=stylesheet id=dark href=/dark.css disabled>'
+          '<link rel=stylesheet id=light href=/light.css>'
+          '<script>document.getElementById("light").disabled = true;</script>'
+          '<h1>Themed</h1>')
+BROKEN = '<link rel=stylesheet href=/main.css><link rel=stylesheet href=/page.css><h1>Broken</h1>'
 SHOW = ('setTimeout(function() { f.removeEventListener("submit", block, true);'
         ' f.style.display = ""; }, 5000);')
 
@@ -44,6 +53,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if "HeadlessChrome" in (self.headers.get("User-Agent") or ""):
             # as Anubis does: a browser that names itself headless is denied
             self.page("<h1>Access Denied</h1>", 403)
+        elif self.path.endswith(".css") and not self.path.startswith("/page"):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/css")
+            self.end_headers()
+            self.wfile.write(b"h1 { color: #123456 }")
+        elif self.path.startswith("/themed"):
+            self.page(THEMED)
+        elif self.path.startswith("/broken"):
+            self.page(BROKEN)
         elif self.path.startswith("/challenge"):
             self.page("<p>Making sure you are not a bot</p>"
                       "<script>setTimeout(function(){location='/'}, 2000)</script>")

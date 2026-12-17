@@ -400,11 +400,14 @@ def take(browser, host, outdir, number, fields):
 # link of the page's own origin whose rules cannot be read did not load. An
 # empty CSS file has 0 rules and loaded. The rules of a link of another
 # origin cannot be read at all: only its status counts, and it is 0 when
-# that origin does not allow timing.
+# that origin does not allow timing. A link that is off (the disabled
+# attribute, or set from a script) has no sheet and is not applied: mdBook
+# turns off the stylesheets of the themes that are not in use.
 UNSTYLED = """(function () {
   var bad = [];
   document.querySelectorAll('link[rel~="stylesheet"]').forEach(function (l) {
     var rules = -1;
+    if (l.disabled) { return; }
     try {
       if (new URL(l.href, location.href).origin !== location.origin) { return; }
       rules = l.sheet ? l.sheet.cssRules.length : -1;

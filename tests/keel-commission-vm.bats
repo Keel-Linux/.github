@@ -1589,6 +1589,27 @@ EOF
     [[ "$output" != *"webshot: late"* ]]
 }
 
+@test "webshot: a stylesheet that the page turns off is not a stylesheet that did not load" {
+    # mdBook turns off the stylesheets of the themes that are not in use,
+    # and Chromium keeps no sheet for them: every shot of the book failed
+    # (keel-mdbook 19.0-3, BR1, 2026-12-17). A link that is off is not
+    # applied, so it is not counted; a link that is on and answers HTML is.
+    command -v chromium >/dev/null || skip "no chromium on this host"
+    port=$((20000 + RANDOM % 20000))
+    python3 -I "$BATS_TEST_DIRNAME/fixtures/commission/loginsrv.py" "$port" &
+    server=$!
+    sleep 1
+    printf 'shot\tthemed\thttp\t%s\t/themed\t\t\t\t\t\t\t0\tThemed\nshot\tbroken\thttp\t%s\t/broken\t\t\t\t\t\t\t0\tBroken\n' \
+        "$port" "$port" > "$TMP/shots"
+    run python3 -I "$LIB/webshot.py" 127.0.0.1 "$TMP/w" 1 < "$TMP/shots"
+    kill "$server"
+    echo "$output"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *$'01\tweb-themed\tweb-01-themed.png\topen /themed'* ]]
+    [[ "$output" != *"webshot: themed"* ]]
+    [[ "$output" == *"webshot: broken: /broken has a stylesheet that did not load: http://127.0.0.1:$port/page.css"* ]]
+}
+
 @test "webshot: a login that ends on an error page, or on its form again, fails" {
     command -v chromium >/dev/null || skip "no chromium on this host"
     port=$((20000 + RANDOM % 20000))
