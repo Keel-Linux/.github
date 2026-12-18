@@ -92,3 +92,9 @@ apps:
     version: mdBook 0.4.48 of Debian 13
     file: plan/main
     match: "Debian 13, 0.4.48"
+  nextcloud:
+    repo: keel-nextcloud
+    name: Keel Nextcloud
+    version: Nextcloud 35.0.2
+    file: conf.d/main
+    match: NC_VERSION=35.0.2

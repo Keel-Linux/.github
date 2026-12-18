@@ -368,6 +368,30 @@ build() {
     [ "$status" -eq 0 ]
 }
 
+@test "an SSH public key in a screen is shown as <public key>, not refused" {
+    # the key is made from 2 halves, so no scanner of the repository reads a key here
+    { printf 'Deploy key: ssh-ed25519 %s%s root@node\n' AAAAC3NzaC1lZDI1NTE5AAAAICUKyi/Zy+JwJ tym+Z7fysy/0v3an/Ab3dEfGh1jKlMn0pQrStUv9x; seq 1 60; } \
+        > "$RUN/simple/br1/lxc-interactive/screens/01-root_password.txt"
+    run build
+    [ "$status" -eq 0 ]
+    run ! grep -rq 'AAAAC3Nza' "$OUT"
+    run python3 -I "$PAGES" check "$OUT"
+    [ "$status" -eq 0 ]
+}
+
+@test "a dated name such as dump-20261217T190321Z.sql.zst or 20261217T215313Z-97a0969cb07f in a screen is not a token" {
+    { printf 'newest dump-%s.sql.zst\nServed: %s-97a0969cb07f\n' 20261217T190321Z 20261217T215313Z; seq 1 60; } > "$RUN/simple/br1/lxc-interactive/screens/01-root_password.txt"
+    run build
+    [ "$status" -eq 0 ]
+}
+
+@test "a token beside a date stamp is still refused" {
+    { printf 'the box echoes %s%s-20261217T190321Z\n' Ab3dEfGh1jKl Mn0pQrStUv9x; seq 1 60; } > "$RUN/simple/br1/lxc-interactive/screens/01-root_password.txt"
+    run build
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"a run like a token, Ab3d..."* ]]
+}
+
 @test "keel-app-page runs pages.py build" {
     run "$BATS_TEST_DIRNAME/../bin/keel-app-page" demo "$OUT" --apps "$TMP/apps.yaml" --repo "$REPO" --images "$TMP/images" \
         --mode "simple=$RUN/simple"
