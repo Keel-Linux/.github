@@ -73,6 +73,13 @@ CPUTYPE = re.compile(r"x86-64-v[1-4](-AES)?")
 # random run of letters and digits like a secret, so it is not shown
 WGKEY = re.compile(r"[A-Za-z0-9+/]{43}=")
 STARS = re.compile(r"\*{4,}")
+# an SSH public key, as a deploy key screen shows it: public, but its
+# base64 body is a random run like a secret, so it is not shown
+SSHKEY = re.compile(r"\b(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521)) AAAA[A-Za-z0-9+/]+={0,3}")
+# a name with a UTC date stamp, such as dump-20261217T190321Z or the
+# served build 20261217T215313Z-97a0969cb07f: mixed case and digits, but
+# the case is only the T and the Z of the stamp
+DATED = re.compile(r"(?:[a-z][a-z0-9_]*(?:-[a-z0-9_]+)*-)?[0-9]{8}T[0-9]{6}Z(?:-[0-9a-f]+)?")
 PICTURE_NEVER = re.compile(r"invite|join")
 CLOUD = ("cloud_simple", "cloud_advanced")
 
@@ -267,6 +274,7 @@ def masked(text, invites):
                       lambda found, invite=invite, mark=mark: mask.masked(found.group(0), invite, mark), data)
     data = mask.BESIDE.sub(rb"\1", data)
     text = WGKEY.sub("<public key>", data.decode("utf-8", "replace"))
+    text = SSHKEY.sub(r"\1 <public key>", text)
     # a password box shows one star for each character: not its length
     return STARS.sub("********", text)
 
@@ -281,7 +289,7 @@ def leaks(text, invites=()):
                 break
     for hit in RUN.finditer(text):
         run = hit.group(0)
-        if CPUTYPE.fullmatch(run):
+        if CPUTYPE.fullmatch(run) or DATED.fullmatch(run):
             continue
         if re.search(r"[A-Z]", run) and re.search(r"[a-z]", run) and re.search(r"[0-9]", run):
             found.append("a run like a token, %s..." % run[:4])
